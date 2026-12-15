@@ -1,0 +1,95 @@
+import { useState } from 'react';
+import { ArrowUpRight, FolderTree, LayoutDashboard, Package, Save, Settings2, ShieldAlert } from 'lucide-react';
+import { useStore } from '../../store';
+import { Logo } from '../../components/Header';
+import Overview from './Overview';
+import ProductsAdmin from './ProductsAdmin';
+import ProductEditor from './ProductEditor';
+import CategoriesAdmin from './CategoriesAdmin';
+import SettingsAdmin from './SettingsAdmin';
+import BackupAdmin from './BackupAdmin';
+
+export type Section = 'overview' | 'products' | 'categories' | 'settings' | 'backup';
+const NAV: { id: Section; label: string; icon: typeof Package }[] = [
+  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'products', label: 'Products', icon: Package },
+  { id: 'categories', label: 'Categories', icon: FolderTree },
+  { id: 'settings', label: 'Settings', icon: Settings2 },
+  { id: 'backup', label: 'Backup', icon: Save },
+];
+
+let entered = false; // remembered for the browser session so previewing a product does not log you out
+
+function Gate({ onEnter }: { onEnter: () => void }) {
+  return (
+    <div className="grid min-h-[100dvh] place-items-center bg-ivory px-5 py-10" dir="ltr" lang="en">
+      <div className="w-full max-w-lg rounded-[24px] bg-white p-8 shadow-lift sm:p-10">
+        <span className="flex h-14 w-14 items-center justify-center rounded-full bg-gold/20 text-gold-deep"><ShieldAlert size={28} strokeWidth={1.5} /></span>
+        <p className="eyebrow mt-6">Demo admin dashboard</p>
+        <h1 className="mt-2 font-serif text-[2.4rem] leading-tight">Manage the catalogue</h1>
+        <p className="mt-4 leading-relaxed text-ink-soft">This is a demonstration dashboard. It has <strong className="text-ink">no real login</strong>: anyone who opens this page can edit the demo data. Changes are saved only in this browser.</p>
+        <p className="mt-3 leading-relaxed text-ink-soft">Production sites must use real authentication. See the Supabase migration guide that comes with the source code.</p>
+        <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+          <button className="btn-primary flex-1" onClick={onEnter} data-testid="enter-admin" data-autofocus>Enter demo dashboard</button>
+          <a className="btn-outline flex-1" href="#home">Back to the website</a>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function AdminApp() {
+  const [ok, setOk] = useState(entered);
+  const [section, setSection] = useState<Section>('overview');
+  const [editing, setEditing] = useState<string | 'new' | null>(null);
+  const { settings } = useStore();
+  if (!ok) return <Gate onEnter={() => { entered = true; setOk(true); }} />;
+
+  const go = (s: Section) => { setSection(s); setEditing(null); window.scrollTo({ top: 0 }); };
+  return (
+    <div dir="ltr" lang="en" className="min-h-[100dvh] bg-ivory-deep/50 font-sans">
+      <aside className="fixed inset-y-0 start-0 z-40 hidden w-[264px] flex-col border-e border-ink/10 bg-ink p-5 text-ivory md:flex">
+        <a href="#home" aria-label="Back to the website" className="rounded-lg"><Logo light /></a>
+        <p className="mt-2 text-xs text-ivory/50">{settings.businessName.en} dashboard</p>
+        <nav aria-label="Admin" className="mt-8 flex flex-1 flex-col gap-1">
+          {NAV.map((n) => (
+            <button key={n.id} onClick={() => go(n.id)} aria-current={section === n.id ? 'page' : undefined} data-testid={`nav-${n.id}`}
+              className={`flex min-h-[46px] items-center gap-3 rounded-xl px-4 text-[0.95rem] transition ${section === n.id ? 'bg-ivory text-ink' : 'text-ivory/75 hover:bg-ivory/10'}`}>
+              <n.icon size={19} />{n.label}
+            </button>
+          ))}
+        </nav>
+        <a href="#shop" className="btn mt-4 border border-ivory/25 text-ivory hover:bg-ivory/10"><ArrowUpRight size={16} />View website</a>
+      </aside>
+
+      <div className="md:ps-[264px]">
+        <div className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-gold-deep/25 bg-gold/20 px-4 py-2.5 text-[0.8rem] text-ink backdrop-blur sm:px-8">
+          <p className="flex items-center gap-2"><ShieldAlert size={15} className="shrink-0 text-gold-deep" /><span><strong>Demo admin.</strong> Not secure. Data lives in this browser only.</span></p>
+          <a href="#home" className="shrink-0 font-medium underline underline-offset-4 md:hidden">Website</a>
+        </div>
+        <main className="mx-auto max-w-6xl px-4 py-7 pb-28 sm:px-8 md:pb-12">
+          {editing ? (
+            <ProductEditor key={editing} productId={editing} onClose={() => setEditing(null)} />
+          ) : (
+            <>
+              {section === 'overview' && <Overview go={go} onAdd={() => { setSection('products'); setEditing('new'); }} />}
+              {section === 'products' && <ProductsAdmin onEdit={setEditing} />}
+              {section === 'categories' && <CategoriesAdmin />}
+              {section === 'settings' && <SettingsAdmin />}
+              {section === 'backup' && <BackupAdmin />}
+            </>
+          )}
+        </main>
+      </div>
+
+      <nav aria-label="Admin" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-ink/10 bg-ivory/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+        {NAV.map((n) => (
+          <button key={n.id} onClick={() => go(n.id)} aria-current={section === n.id ? 'page' : undefined} data-testid={`mnav-${n.id}`}
+            className={`flex min-h-[64px] flex-col items-center justify-center gap-1 text-[0.68rem] font-medium ${section === n.id ? 'text-ink' : 'text-ink/50'}`}>
+            <n.icon size={21} strokeWidth={section === n.id ? 2.2 : 1.6} />{n.label}
+          </button>
+        ))}
+      </nav>
+    </div>
+  );
+}

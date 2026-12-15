@@ -5,9 +5,9 @@ React + TypeScript + Tailwind CSS + Framer Motion + Lucide icons. No paid servic
 
 * Customer site: home, shop (search, category, price, availability, material, sort), product details with lightbox, wishlist, collections, about, contact, quick view, WhatsApp enquiries, floating WhatsApp button.
 * Admin dashboard (demo): products, images, categories, website settings, JSON backup and restore.
-* Demo data is stored in the browser (localStorage). The data layer is built so it can be swapped for Supabase. See `docs/SUPABASE-MIGRATION.md`.
+* Two modes. **Live mode**: when `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are set, products, categories, settings and uploaded images are stored in Supabase and shared by all visitors, with a real owner login. **Demo mode**: without them, data lives in the browser (localStorage). See `docs/SUPABASE-MIGRATION.md`.
 
-> The admin dashboard is a **demo**. It has no real authentication and must not be used as a production admin. Production needs Supabase Auth (or similar) plus row-level security.
+> In demo mode the admin dashboard has no real authentication and must not be used in production. In live mode the owner signs in with Supabase Auth and the database enforces who can edit (row-level security).
 
 ## Run it
 
@@ -36,7 +36,8 @@ Vercel / Cloudflare Pages: framework preset "Vite".
 src/
   types.ts                 data shapes (Product, Category, Settings...)
   data/seed.ts             DEMO content: products, categories, settings, Arabic text
-  data/repository.ts       storage interface + localStorage implementation (swap for Supabase)
+  data/repository.ts       storage interface + localStorage demo implementation
+  data/supabase.ts         Supabase implementation (database, image storage, admin auth)
   store.tsx                app state: products, settings, wishlist, language, toasts, admin actions
   router.ts                tiny hash router
   lib/i18n.ts              English and Arabic UI strings

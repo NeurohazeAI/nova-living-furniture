@@ -1,163 +1,54 @@
-# Moving from localStorage to Supabase
+# Supabase backend (already built in)
 
-The app talks to storage only through `Repository` in `src/data/repository.ts`. To go to production, implement the same interface with Supabase and change the last line of that file:
-
-```ts
-export const repository: Repository = new SupabaseRepository();
-```
-
-Supabase has a free tier. No other paid service is needed.
-
-## 1. Create the project
-
-1. Create a project at supabase.com.
-2. `npm install @supabase/supabase-js`
-3. Add `.env` (never commit it):
+The site switches to a shared Supabase database automatically when these two variables exist:
 
 ```
 VITE_SUPABASE_URL=https://YOUR-PROJECT.supabase.co
-VITE_SUPABASE_ANON_KEY=YOUR-ANON-KEY
+VITE_SUPABASE_ANON_KEY=YOUR-PUBLISHABLE-KEY
 ```
 
-The anon key is safe in the browser **only because row-level security (below) restricts what it can do**. Never put the service-role key in the front end.
+Without them it runs in browser-only demo mode (data in localStorage, no real login).
 
-## 2. Database schema
+The publishable (anon) key is meant to be public. Protection comes from row-level security in the database. Never put the `service_role` key in this project.
 
-Run in the Supabase SQL editor.
+## What is stored where
+
+| Data | Where |
+|---|---|
+| Products, categories, settings | Postgres tables `products`, `categories`, `site_settings` (each row holds the record as JSON) |
+| Product and website images | Storage bucket `product-images` (public read). Uploads are compressed in the browser, then stored here; the product keeps the image URL |
+| Admin accounts | Supabase Auth, plus the `admins` table |
+| Wishlist and language | The visitor's own browser |
+
+## Who can do what (enforced by the database)
+
+* Visitors: read categories, settings and **published** products only.
+* The admin (a user listed in `admins`): read everything, create, edit and delete products, categories, settings and images.
+* Everyone else, including signed-in strangers: read only.
+
+## First-time owner setup
+
+1. Open `/#admin`, choose "First time? Create the owner account", enter an email and password.
+2. Confirm the email if Supabase asks for it, then sign in.
+3. Enter the one-time setup code (in the table `admin_setup`; it is deleted once used).
+4. Afterwards turn off public sign-ups: Supabase Dashboard > Authentication > Sign In / Providers > "Allow new users to sign up".
+5. Set Authentication > URL Configuration > Site URL to your live website address, so confirmation emails link back to it.
+
+To add a second admin later, create the user in Supabase Authentication, then run:
 
 ```sql
-create table categories (
-  id text primary key,
-  slug text unique not null,
-  name_en text not null,
-  name_ar text not null default '',
-  image text not null default '',
-  sort_order int not null default 0
-);
-
-create table products (
-  id text primary key,
-  slug text unique not null,
-  sku text unique not null,
-  category_id text not null references categories(id) on delete restrict,
-  name_en text not null, name_ar text not null default '',
-  short_en text not null default '', short_ar text not null default '',
-  description_en text not null default '', description_ar text not null default '',
-  price numeric(10,2) not null check (price >= 0),
-  sale_price numeric(10,2) check (sale_price is null or sale_price < price),
-  price_on_request boolean not null default false,
-  dimensions text not null default '',
-  materials text[] not null default '{}',
-  colours jsonb not null default '[]',
-  stock text not null default 'in_stock' check (stock in ('in_stock','low_stock','out_of_stock')),
-  delivery_en text not null default '', delivery_ar text not null default '',
-  care_en text not null default '', care_ar text not null default '',
-  customizable boolean not null default false,
-  featured boolean not null default false,
-  is_new boolean not null default false,
-  published boolean not null default true,
-  images text[] not null default '{}',          -- public URLs, first = primary
-  created_at timestamptz not null default now()
-);
-
--- One row holding all website settings (the Settings object as JSON)
-create table site_settings (
-  id int primary key default 1 check (id = 1),
-  data jsonb not null
-);
-
--- Who is allowed to edit. Add the owner's auth user id after they sign up.
-create table admins (user_id uuid primary key references auth.users(id) on delete cascade);
+insert into public.admins (user_id) select id from auth.users where email = 'person@example.com';
 ```
 
-The `Product` type uses `{ en, ar }` pairs; map to and from the `_en` / `_ar` columns inside `SupabaseRepository`. Keep `Product.id` as text so existing backups still import.
+To get a new setup code (for example for a new client site): `insert into public.admin_setup (code) values ('choose-a-long-random-code');`
 
-## 3. Authentication
+## Reusing this for another client
 
-1. Supabase Dashboard > Authentication > Providers: enable **Email** (magic link or password). Disable public sign-ups under Authentication > Settings so strangers cannot create accounts.
-2. Invite the business owner by email (Authentication > Users > Invite).
-3. Insert their id into `admins`:
+1. Create a new Supabase project and run the SQL files in `supabase/migrations/` in order.
+2. Add the project URL and key as environment variables in Vercel (or `.env.local` locally; see `.env.example`).
+3. Open `/#admin`, claim ownership with the setup code, and edit the catalogue.
 
-```sql
-insert into admins (user_id) select id from auth.users where email = 'owner@example.com';
-```
-
-4. Replace the demo gate in `src/pages/admin/AdminApp.tsx` with a real sign-in form calling `supabase.auth.signInWithPassword` (or `signInWithOtp`), and render the dashboard only when `supabase.auth.getSession()` returns a session. This is only for user experience. **Real protection comes from the policies below**, because anyone can call the API directly.
-
-## 4. Row-level security
-
-```sql
-alter table categories    enable row level security;
-alter table products      enable row level security;
-alter table site_settings enable row level security;
-alter table admins        enable row level security;
-
-create function is_admin() returns boolean
-language sql stable security definer set search_path = public as $$
-  select exists (select 1 from admins where user_id = auth.uid());
-$$;
-
--- Public (anonymous) visitors: read only what the website shows
-create policy "public read categories" on categories for select using (true);
-create policy "public read published products" on products for select using (published = true or is_admin());
-create policy "public read settings" on site_settings for select using (true);
-
--- Admins only: write
-create policy "admin write categories" on categories for all using (is_admin()) with check (is_admin());
-create policy "admin write products"   on products   for all using (is_admin()) with check (is_admin());
-create policy "admin write settings"   on site_settings for all using (is_admin()) with check (is_admin());
-
--- The admins table is not readable or writable from the browser
-create policy "no client access" on admins for select using (false);
-```
-
-Test it: with the anon key and no session, `insert` and `update` on `products` must fail, and unpublished products must not be returned.
-
-## 5. Image storage
-
-1. Storage > New bucket `product-images`, **public** (read) so the website can show photos by URL.
-2. Policies on `storage.objects`:
-
-```sql
-create policy "public read product images" on storage.objects for select using (bucket_id = 'product-images');
-create policy "admin upload product images" on storage.objects for insert with check (bucket_id = 'product-images' and is_admin());
-create policy "admin update product images" on storage.objects for update using (bucket_id = 'product-images' and is_admin());
-create policy "admin delete product images" on storage.objects for delete using (bucket_id = 'product-images' and is_admin());
-```
-
-3. In the dashboard, replace `compressImage()` use in `src/pages/admin/ui.tsx` and `ProductEditor.tsx`: upload the (still resized) file with `supabase.storage.from('product-images').upload(path, blob)`, then store `getPublicUrl(path).data.publicUrl` in `product.images`. The localStorage size limit then disappears.
-
-## 6. The `SupabaseRepository`
-
-```ts
-import { createClient } from '@supabase/supabase-js';
-const sb = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY);
-
-export class SupabaseRepository implements Repository {
-  async load() {
-    const [p, c, s] = await Promise.all([
-      sb.from('products').select('*'), sb.from('categories').select('*').order('sort_order'),
-      sb.from('site_settings').select('data').eq('id', 1).maybeSingle(),
-    ]);
-    if (p.error || c.error) throw new Error('Could not load the catalogue.');
-    return { products: p.data.map(rowToProduct), categories: c.data.map(rowToCategory), settings: withDefaults(s.data?.data ?? null) };
-  }
-  async saveProducts(products) { /* upsert changed rows; delete removed ids */ }
-  async saveCategories(categories) { /* upsert */ }
-  async saveSettings(settings) { await sb.from('site_settings').upsert({ id: 1, data: settings }); }
-  async replaceAll(data) { /* run in an RPC / transaction so a failure does not leave partial data */ }
-  usage() { return null; }
-}
-```
-
-`saveProducts` receives the full list today. For efficiency change the store to call `upsertProduct(p)` and `deleteProduct(id)` on the repository instead; the store already commits changes one product at a time.
-
-## 7. Go-live checklist
-
-* [ ] Demo gate replaced by real sign-in; sign-ups disabled.
-* [ ] RLS enabled on every table and tested with the anon key.
-* [ ] Service-role key is not in the front-end code or repo.
-* [ ] Sample products, claims, testimonials and placeholder contact details replaced.
-* [ ] Real WhatsApp number tested on a phone.
-* [ ] Backups: schedule Supabase backups or export JSON regularly.
-* [ ] Add the live domain to Authentication > URL Configuration.
+Notes:
+* The first time the admin saves anything, the sample catalogue is written to the database so nothing is lost.
+* Import and reset in the Backup tab replace the live catalogue for all visitors. Take a JSON export first.
+* Images removed from a product stay in Storage (small cost, no visible effect). Delete them in the Supabase dashboard if needed.

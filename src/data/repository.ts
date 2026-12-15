@@ -1,5 +1,6 @@
 import type { Category, Product, Settings } from '../types';
 import { seedCategories, seedProducts, seedSettings } from './seed';
+import { SupabaseRepository, supabaseEnabled } from './supabase';
 
 /**
  * DATA LAYER
@@ -59,7 +60,7 @@ function ls(): Storage | null {
     return null;
   }
 }
-export const isPersistent = () => ls() !== null;
+export const isPersistent = () => supabaseEnabled || ls() !== null;
 
 export function readKey(key: string): string | null {
   const s = ls();
@@ -140,8 +141,9 @@ export class LocalStorageRepository implements Repository {
 
 export const seedData = (): CatalogueData => ({ products: seedProducts(), categories: seedCategories(), settings: seedSettings() });
 
-/** Swap this line for a SupabaseRepository when you go to production. */
-export const repository: Repository = new LocalStorageRepository();
+/** Shared Supabase database when VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY are set, otherwise browser-only demo storage. */
+export const backend: 'supabase' | 'local' = supabaseEnabled ? 'supabase' : 'local';
+export const repository: Repository = supabaseEnabled ? new SupabaseRepository() : new LocalStorageRepository();
 
 /* ----- visitor preferences (always local) ----- */
 export const loadWishlist = (): string[] => {

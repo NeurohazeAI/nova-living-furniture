@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Category, Lang, Product, ProductFilters, Settings, L } from './types';
 import {
-  repository, seedData, loadWishlist, saveWishlist, loadLang, saveLang, isPersistent, StorageFullError, type CatalogueData,
+  repository, backend, seedData, loadWishlist, saveWishlist, loadLang, saveLang, isPersistent, StorageFullError, type CatalogueData,
 } from './data/repository';
 import { translate, pick, type TKey } from './lib/i18n';
 import { hexToRgbTriplet, mixTriplet, newId, slugify } from './lib/format';
@@ -17,6 +17,9 @@ export const defaultFilters = (): ProductFilters => ({
 interface Store {
   ready: boolean;
   persistent: boolean;
+  backend: 'supabase' | 'local';
+  /** Re-read the catalogue (after an admin signs in, so unpublished products show up). */
+  reload: () => Promise<void>;
   isAdmin: boolean;
   setAdmin: (v: boolean) => void;
   products: Product[];
@@ -61,7 +64,7 @@ const errMsg = (e: unknown) => (e instanceof StorageFullError ? e.message : e in
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
-  const [data, setData] = useState<CatalogueData>(() => seedData());
+  const [data, setData] = useState<CatalogueData>(() => (backend === 'supabase' ? { ...seedData(), products: [], categories: [] } : seedData()));
   const dataRef = useRef(data);
   dataRef.current = data;
   const [lang, setLangState] = useState<Lang>(() => loadLang());
@@ -72,15 +75,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const toastId = useRef(0);
 
   // initial async load (a real database would be async too)
-  useEffect(() => {
-    let alive = true;
-    repository.load().then((d) => {
-      if (!alive) return;
+  const reload = useCallback(async () => {
+    try {
+      const d = await repository.load();
+      dataRef.current = d;
       setData(d);
+    } catch (e) {
+      console.warn(e);
+    } finally {
       setReady(true);
-    });
-    return () => { alive = false; };
+    }
   }, []);
+  useEffect(() => { void reload(); }, [reload]);
 
   // language, direction, fonts
   const dir = lang === 'ar' ? 'rtl' : 'ltr';
@@ -246,7 +252,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const publishedProducts = useMemo(() => data.products.filter((x) => x.published), [data.products]);
 
   const value: Store = {
-    ready, persistent: isPersistent(), isAdmin, setAdmin, products: data.products, publishedProducts, categories, settings: data.settings,
+    ready, persistent: isPersistent(), backend, reload, isAdmin, setAdmin, products: data.products, publishedProducts, categories, settings: data.settings,
     lang, dir, setLang, t, p, wishlist, toggleWishlist, clearWishlist, filters, setFilters, resetFilters,
     toasts, toast, dismissToast, saveProduct, patchProduct, deleteProduct, duplicateProduct, saveCategory, deleteCategory,
     moveCategory, updateSettings, replaceAll, resetDemo,

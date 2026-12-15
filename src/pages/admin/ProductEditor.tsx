@@ -15,7 +15,7 @@ const blankProduct = (categoryId: string): Product => ({
 });
 
 function ImageManager({ images, onChange }: { images: string[]; onChange: (v: string[]) => void }) {
-  const { toast } = useStore();
+  const { toast, backend } = useStore();
   const replaceRef = useRef<HTMLInputElement>(null);
   const [replaceIdx, setReplaceIdx] = useState<number | null>(null);
   const approxKb = Math.round(images.filter((i) => i.startsWith('data:image/jpeg')).reduce((n, i) => n + i.length, 0) / 1024);
@@ -54,7 +54,7 @@ function ImageManager({ images, onChange }: { images: string[]; onChange: (v: st
         </ul>
       )}
       <ImageAdder multiple onAdd={(imgs) => onChange([...images, ...imgs])} label="New images appear above and are saved with the product" />
-      {approxKb > 0 && <p className="text-xs text-ink/55">Uploaded photos in this product use about {approxKb} KB of the browser's roughly 5 MB demo storage. A real database removes this limit.</p>}
+      {approxKb > 0 && backend === 'local' && <p className="text-xs text-ink/55">Uploaded photos in this product use about {approxKb} KB of the browser's roughly 5 MB demo storage. A real database removes this limit.</p>}
     </div>
   );
 }

@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ArrowUpRight, FolderTree, LayoutDashboard, Package, Save, Settings2, ShieldAlert } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowUpRight, FolderTree, LayoutDashboard, LogOut, Package, Save, Settings2, ShieldAlert } from 'lucide-react';
 import { useStore } from '../../store';
 import { Logo } from '../../components/Header';
 import Overview from './Overview';
@@ -8,6 +8,8 @@ import ProductEditor from './ProductEditor';
 import CategoriesAdmin from './CategoriesAdmin';
 import SettingsAdmin from './SettingsAdmin';
 import BackupAdmin from './BackupAdmin';
+import { ClaimGate, SignInGate, useAdminAuth } from './AdminAuth';
+import { auth } from '../../data/supabase';
 
 export type Section = 'overview' | 'products' | 'categories' | 'settings' | 'backup';
 const NAV: { id: Section; label: string; icon: typeof Package }[] = [
@@ -39,11 +41,34 @@ function Gate({ onEnter }: { onEnter: () => void }) {
 }
 
 export default function AdminApp() {
+  const { backend } = useStore();
+  return backend === 'supabase' ? <SecureAdmin /> : <DemoAdmin />;
+}
+
+function SecureAdmin() {
+  const { state, refresh } = useAdminAuth();
+  const { reload } = useStore();
+  const adminEmail = state.status === 'admin' ? state.email : '';
+  useEffect(() => { if (adminEmail) void reload(); }, [adminEmail, reload]); // admins also see unpublished products
+  if (state.status === 'loading') return <div className="grid min-h-[100dvh] place-items-center text-ink/60">Loading…</div>;
+  if (state.status === 'signedOut') return <SignInGate />;
+  if (state.status === 'needsClaim') return <ClaimGate email={state.email} hasAdmin={state.hasAdmin} onDone={() => void refresh()} />;
+  return <Dashboard banner={
+    <p className="flex flex-wrap items-center gap-x-3 gap-y-1"><span className="flex items-center gap-2"><ShieldAlert size={15} className="shrink-0 text-gold-deep" /><strong>Signed in</strong> as {state.email}. Changes go live for all visitors.</span>
+      <button className="inline-flex items-center gap-1 font-medium underline underline-offset-4" onClick={() => void auth.signOut()} data-testid="sign-out"><LogOut size={14} />Sign out</button></p>
+  } />;
+}
+
+function DemoAdmin() {
   const [ok, setOk] = useState(entered);
+  if (!ok) return <Gate onEnter={() => { entered = true; setOk(true); }} />;
+  return <Dashboard banner={<p className="flex items-center gap-2"><ShieldAlert size={15} className="shrink-0 text-gold-deep" /><span><strong>Demo admin.</strong> Not secure. Data lives in this browser only.</span></p>} />;
+}
+
+function Dashboard({ banner }: { banner: React.ReactNode }) {
   const [section, setSection] = useState<Section>('overview');
   const [editing, setEditing] = useState<string | 'new' | null>(null);
   const { settings } = useStore();
-  if (!ok) return <Gate onEnter={() => { entered = true; setOk(true); }} />;
 
   const go = (s: Section) => { setSection(s); setEditing(null); window.scrollTo({ top: 0 }); };
   return (
@@ -64,7 +89,7 @@ export default function AdminApp() {
 
       <div className="md:ps-[264px]">
         <div className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-gold-deep/25 bg-gold/20 px-4 py-2.5 text-[0.8rem] text-ink backdrop-blur sm:px-8">
-          <p className="flex items-center gap-2"><ShieldAlert size={15} className="shrink-0 text-gold-deep" /><span><strong>Demo admin.</strong> Not secure. Data lives in this browser only.</span></p>
+          {banner}
           <a href="#home" className="shrink-0 font-medium underline underline-offset-4 md:hidden">Website</a>
         </div>
         <main className="mx-auto max-w-6xl px-4 py-7 pb-28 sm:px-8 md:pb-12">

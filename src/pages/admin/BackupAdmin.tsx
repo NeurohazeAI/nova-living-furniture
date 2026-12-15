@@ -78,7 +78,7 @@ export default function BackupAdmin() {
 
   return (
     <div className="space-y-6">
-      <div><h1 className="font-serif text-[2.2rem] leading-none">Backup and restore</h1><p className="mt-1.5 text-sm text-ink/55">Export products, categories and settings as a JSON file. Import it later, or on another browser.</p></div>
+      <div><h1 className="font-serif text-[2.2rem] leading-none">Backup and restore</h1><p className="mt-1.5 text-sm text-ink/55">Export products, categories and settings as a JSON file. Import it later, or into another site. On a live site, import and reset replace the catalogue for every visitor.</p></div>
 
       {!persistent && <p className="rounded-2xl border border-gold-deep/30 bg-gold/10 p-4 text-sm text-gold-deep" role="status">Browser storage is not available here, so changes last only until you close or refresh the page. Export a backup before leaving.</p>}
 

@@ -16,17 +16,20 @@ const AdminApp = lazy(() => import('./pages/admin/AdminApp'));
 
 function Shell() {
   const route = useRoute();
-  const { t, p, settings, setAdmin } = useStore();
+  const { t, p, settings, setAdmin, ready, backend } = useStore();
 
   useEffect(() => { if (route.name === 'admin') setAdmin(true); }, [route.name, setAdmin]);
   useEffect(() => { window.scrollTo({ top: 0, behavior: 'auto' }); }, [route.name, route.name === 'product' ? route.slug : '']);
   useEffect(() => {
     if (route.name === 'product') return; // product page sets its own title
-    const names = { home: '', shop: t('shop'), collections: t('collections'), about: t('about'), contact: t('contact'), wishlist: t('wishlist'), admin: 'Admin demo' } as const;
+    const names = { home: '', shop: t('shop'), collections: t('collections'), about: t('about'), contact: t('contact'), wishlist: t('wishlist'), admin: 'Admin' } as const;
     const page = names[route.name];
     document.title = page ? `${page} | ${p(settings.businessName)}` : `${p(settings.businessName)} | ${p(settings.tagline)}`;
   }, [route, t, p, settings.businessName, settings.tagline]);
 
+  if (backend === 'supabase' && !ready && route.name !== 'admin') {
+    return <div className="grid min-h-[100dvh] place-items-center bg-ivory" role="status" aria-label="Loading"><div className="h-10 w-10 animate-spin rounded-full border-2 border-ink/15 border-t-ink" /></div>;
+  }
   if (route.name === 'admin') {
     return (
       <Suspense fallback={<div className="grid min-h-screen place-items-center text-ink/60">Loading…</div>}>

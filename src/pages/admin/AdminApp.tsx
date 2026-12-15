@@ -8,7 +8,7 @@ import ProductEditor from './ProductEditor';
 import CategoriesAdmin from './CategoriesAdmin';
 import SettingsAdmin from './SettingsAdmin';
 import BackupAdmin from './BackupAdmin';
-import { ClaimGate, SignInGate, useAdminAuth } from './AdminAuth';
+import { ChangePasswordDialog, ClaimGate, SignInGate, useAdminAuth } from './AdminAuth';
 import { auth } from '../../data/supabase';
 
 export type Section = 'overview' | 'products' | 'categories' | 'settings' | 'backup';
@@ -48,15 +48,22 @@ export default function AdminApp() {
 function SecureAdmin() {
   const { state, refresh } = useAdminAuth();
   const { reload } = useStore();
+  const [pwOpen, setPwOpen] = useState(false);
   const adminEmail = state.status === 'admin' ? state.email : '';
   useEffect(() => { if (adminEmail) void reload(); }, [adminEmail, reload]); // admins also see unpublished products
   if (state.status === 'loading') return <div className="grid min-h-[100dvh] place-items-center text-ink/60">Loading…</div>;
   if (state.status === 'signedOut') return <SignInGate />;
   if (state.status === 'needsClaim') return <ClaimGate email={state.email} hasAdmin={state.hasAdmin} onDone={() => void refresh()} />;
-  return <Dashboard banner={
-    <p className="flex flex-wrap items-center gap-x-3 gap-y-1"><span className="flex items-center gap-2"><ShieldAlert size={15} className="shrink-0 text-gold-deep" /><strong>Signed in</strong> as {state.email}. Changes go live for all visitors.</span>
-      <button className="inline-flex items-center gap-1 font-medium underline underline-offset-4" onClick={() => void auth.signOut()} data-testid="sign-out"><LogOut size={14} />Sign out</button></p>
-  } />;
+  return (
+    <>
+      <Dashboard banner={
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1"><span className="flex items-center gap-2"><ShieldAlert size={15} className="shrink-0 text-gold-deep" /><strong>Signed in</strong> as {state.email}. Changes go live for all visitors.</span>
+          <button className="font-medium underline underline-offset-4" onClick={() => setPwOpen(true)} data-testid="change-password">Change password</button>
+          <button className="inline-flex items-center gap-1 font-medium underline underline-offset-4" onClick={() => void auth.signOut()} data-testid="sign-out"><LogOut size={14} />Sign out</button></p>
+      } />
+      <ChangePasswordDialog open={pwOpen} onClose={() => setPwOpen(false)} />
+    </>
+  );
 }
 
 function DemoAdmin() {

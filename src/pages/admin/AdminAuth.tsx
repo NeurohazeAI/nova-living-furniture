@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { KeyRound, Loader2, LockKeyhole } from 'lucide-react';
 import { auth } from '../../data/supabase';
+import { Modal } from '../../components/ui';
 
 export type AuthState =
   | { status: 'loading' }
@@ -123,5 +124,41 @@ export function ClaimGate({ email, hasAdmin, onDone }: { email: string; hasAdmin
       )}
       <button type="button" className="mt-5 text-sm text-ink-soft underline underline-offset-4" onClick={() => void auth.signOut()}>Sign out</button>
     </Shell>
+  );
+}
+
+export function ChangePasswordDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [pw, setPw] = useState('');
+  const [pw2, setPw2] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [done, setDone] = useState(false);
+  const close = () => { setPw(''); setPw2(''); setError(''); setDone(false); onClose(); };
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (pw.length < 8) return setError('Use at least 8 characters.');
+    if (pw !== pw2) return setError('The two passwords do not match.');
+    setBusy(true); setError('');
+    try { await auth.changePassword(pw); setDone(true); }
+    catch (err) { setError(err instanceof Error ? err.message : 'Something went wrong.'); }
+    finally { setBusy(false); }
+  };
+  return (
+    <Modal open={open} onClose={close} label="Change password" className="w-full max-w-md rounded-[24px] bg-white p-7 shadow-lift">
+      <h2 className="font-serif text-[1.8rem] leading-tight">Change password</h2>
+      {done ? (
+        <>
+          <p className="mt-3 text-sm text-ink-soft" role="status">Your password has been changed.</p>
+          <button className="btn-primary mt-5 w-full" onClick={close}>Done</button>
+        </>
+      ) : (
+        <form onSubmit={submit} className="mt-4 space-y-4">
+          <div><label className="label" htmlFor="np1">New password</label><input id="np1" className="input" type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} data-autofocus /></div>
+          <div><label className="label" htmlFor="np2">Repeat new password</label><input id="np2" className="input" type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} /></div>
+          {error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
+          <div className="flex gap-3"><button type="button" className="btn-outline flex-1" onClick={close}>Cancel</button><button className="btn-primary flex-1" disabled={busy || !pw}>{busy && <Loader2 size={16} className="animate-spin" />}Save</button></div>
+        </form>
+      )}
+    </Modal>
   );
 }

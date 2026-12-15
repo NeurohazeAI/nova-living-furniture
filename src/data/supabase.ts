@@ -48,6 +48,10 @@ export const auth = {
     return Boolean(data.session);
   },
   async signOut() { await sb().auth.signOut(); },
+  async changePassword(password: string) {
+    const { error } = await sb().auth.updateUser({ password });
+    if (error) throw new Error(error.message);
+  },
   async isAdmin(): Promise<boolean> {
     const { data, error } = await sb().rpc('is_admin');
     return !error && data === true;

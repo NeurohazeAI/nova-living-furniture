@@ -17,7 +17,7 @@ const en = {
   menu: 'Menu',
   close: 'Close',
   skipToContent: 'Skip to content',
-  adminDemo: 'Admin demo',
+  adminDemo: 'Admin',
   // hero
   shopCollection: 'Shop Collection',
   whatsappEnquiry: 'WhatsApp Enquiry',
@@ -167,7 +167,7 @@ const ar: Record<TKey, string> = {
   menu: 'القائمة',
   close: 'إغلاق',
   skipToContent: 'انتقل إلى المحتوى',
-  adminDemo: 'لوحة التحكم التجريبية',
+  adminDemo: 'لوحة التحكم',
   shopCollection: 'تسوّق المجموعة',
   whatsappEnquiry: 'استفسار عبر واتساب',
   previousSlide: 'الصورة السابقة',
